@@ -56,7 +56,6 @@ class HostService : Service() {
             preferredBand = intent.getIntExtra("WIFI_BAND", prefs.getInt("last_wifi_band", 1))
             prefs.edit().putInt("last_wifi_band", preferredBand).apply()
 
-            // Guardar si vienen en extras
             intent.getStringExtra("SSID")?.let {
                 if (it.isNotBlank()) prefs.edit().putString("wifi_ssid", it).apply()
             }
@@ -70,7 +69,6 @@ class HostService : Service() {
         isServiceRunning = true
         prefs.edit().putBoolean("host_is_running_flag", true).apply()
 
-        // Siempre recrear el grupo para aplicar SSID/contraseña nuevos
         setupWifiDirectGroup()
 
         return START_STICKY
@@ -86,11 +84,11 @@ class HostService : Service() {
 
     @SuppressLint("MissingPermission")
     private fun setupWifiDirectGroup() {
-        // Borrar grupo anterior y esperar antes de crear el nuevo
         p2pManager.removeGroup(p2pChannel, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
                 handler.postDelayed({ createGroupWithPassword(attempt = 1) }, 1500)
             }
+
             override fun onFailure(reason: Int) {
                 handler.postDelayed({ createGroupWithPassword(attempt = 1) }, 800)
             }
@@ -127,7 +125,7 @@ class HostService : Service() {
                     override fun onFailure(reason: Int) {
                         Log.e("HostService", "createGroup falló (reason=$reason), intento=$attempt")
 
-                        if (reason == WifiP2pManager.ERROR_BUSY || reason == WifiP2pManager.ERROR_INTERNAL_ERROR) {
+                        if (reason == WifiP2pManager.BUSY || reason == WifiP2pManager.ERROR) {
                             if (attempt < 3) {
                                 handler.postDelayed({ createGroupWithPassword(attempt + 1) }, 2000)
                                 return
@@ -150,6 +148,7 @@ class HostService : Service() {
             override fun onSuccess() {
                 updateNotification("✓ Sharing Active (Auto Password)")
             }
+
             override fun onFailure(reason: Int) {
                 updateNotification("✗ Failed to create group ($reason)")
             }
@@ -204,6 +203,7 @@ class HostService : Service() {
                 acquire()
             }
         }
+
         if (wifiLock?.isHeld != true) {
             val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "BypassVPN::WifiLock").apply {
