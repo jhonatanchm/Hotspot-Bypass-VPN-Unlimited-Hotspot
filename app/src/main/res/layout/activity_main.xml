@@ -66,6 +66,27 @@
                         android:textColor="#666"
                         android:textSize="13sp" />
 
+                    <!-- NUEVOS CAMPOS PARA NOMBRE DE RED Y CONTRASEÑA -->
+                    <EditText
+                        android:id="@+id/et_host_ssid"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="Network Name (SSID, start with DIRECT-)"
+                        android:text="DIRECT-HotspotBypass"
+                        android:inputType="text"
+                        android:textSize="14sp"
+                        android:layout_marginBottom="8dp" />
+
+                    <EditText
+                        android:id="@+id/et_host_password"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="Password (8-63 characters)"
+                        android:text="87654321"
+                        android:inputType="textPassword"
+                        android:textSize="14sp"
+                        android:layout_marginBottom="12dp" />
+
                     <Button
                         android:id="@+id/btn_start_host"
                         android:layout_width="match_parent"
