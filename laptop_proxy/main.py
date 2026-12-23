@@ -12,6 +12,8 @@ import subprocess
 import urllib.request
 from urllib.parse import urlparse
 import platform
+import pystray
+from PIL import Image, ImageDraw
 from netplatform import create_backend
 
 # --- Platform specific imports ---
@@ -386,6 +388,7 @@ class TunManager:
         finally:
             self._restarting = False
 
+
 class HttpSocksBridge:
     def __init__(self, local_port, socks_host, socks_port, log_fn=None):
         self.local_port = local_port
@@ -568,6 +571,7 @@ class HttpSocksBridge:
             for s in (a, b):
                 try: s.close()
                 except: pass
+
 
 class App:
     BG = ("#F0F2F7", "#101827")
@@ -1263,6 +1267,19 @@ class App:
             self.log("Stopped.")
         return True
 
+
+def create_tray_image():
+    """Crea un icono para la bandeja del sistema."""
+    image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((2, 2, 62, 62), fill=(0, 103, 192, 255))
+    draw.ellipse((18, 18, 46, 46), outline=(255, 255, 255, 255), width=4)
+    draw.line((32, 14, 32, 50), fill=(255, 255, 255, 255), width=3)
+    draw.arc((18, 22, 46, 42), start=0, end=180, fill=(255, 255, 255, 255), width=3)
+    draw.arc((18, 22, 46, 42), start=180, end=360, fill=(255, 255, 255, 255), width=3)
+    return image
+
+
 def main():
     ctk.set_appearance_mode("system")
     ctk.set_default_color_theme("dark-blue")
@@ -1270,8 +1287,19 @@ def main():
     root = ctk.CTk()
     app = App(root)
     closing = False
+    tray_icon = None
 
-    def on_closing():
+    def show_window(icon=None, item=None):
+        def _show():
+            root.deiconify()
+            root.state("normal")
+            root.lift()
+            root.attributes("-topmost", True)
+            root.after(150, lambda: root.attributes("-topmost", False))
+            root.focus_force()
+        root.after(0, _show)
+
+    def real_exit(icon=None, item=None):
         nonlocal closing
         if closing:
             return
@@ -1280,12 +1308,26 @@ def main():
             print("Cleaning up before exit...")
             if not app._do_stop(is_closing=True):
                 closing = False
-                messagebox.showerror(
+                show_window()
+                root.after(0, lambda: messagebox.showerror(
                     "Console sharing",
                     "Could not restore Windows sharing settings. Stop console sharing before closing."
-                )
+                ))
                 return
-        root.destroy()
+        if tray_icon:
+            try:
+                tray_icon.stop()
+            except Exception:
+                pass
+        root.after(0, root.destroy)
+
+    def on_closing():
+        # Oculta la ventana a la bandeja del sistema sin cortar la VPN
+        root.withdraw()
+        try:
+            app.log("Ventana minimizada a la bandeja. La VPN sigue activa.")
+        except Exception:
+            pass
 
     if not IS_WINDOWS:
         def handle_signal(_signum, _frame):
@@ -1293,15 +1335,29 @@ def main():
             # terminated with SIGTERM/SIGINT. Tk must be driven from the main
             # thread, so schedule the normal close path.
             try:
-                root.after(0, on_closing)
+                root.after(0, real_exit)
             except Exception:
                 pass
 
         signal.signal(signal.SIGTERM, handle_signal)
         signal.signal(signal.SIGINT, handle_signal)
 
+    # Icono en la bandeja del sistema (zona junto al reloj)
+    menu = pystray.Menu(
+        pystray.MenuItem("Mostrar ventana", show_window, default=True),
+        pystray.MenuItem("Salir y detener VPN", real_exit),
+    )
+    tray_icon = pystray.Icon(
+        "HotspotBypassVPN",
+        create_tray_image(),
+        "Hotspot Bypass VPN",
+        menu,
+    )
+    threading.Thread(target=tray_icon.run, daemon=True).start()
+
     root.protocol("WM_DELETE_WINDOW", on_closing)
     root.mainloop()
+
 
 if __name__ == "__main__":
     if IS_WINDOWS:
