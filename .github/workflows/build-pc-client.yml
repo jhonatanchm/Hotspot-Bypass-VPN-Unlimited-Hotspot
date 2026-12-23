@@ -1,0 +1,35 @@
+name: Build PC Client
+
+on:
+  push:
+    branches: [ master, main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        working-directory: laptop_proxy
+        run: |
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build executable
+        working-directory: laptop_proxy
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name HotspotBypassVPN main.py
+
+      - name: Upload PC Client
+        uses: actions/upload-artifact@v4
+        with:
+          name: hotspot-pc-client
+          path: laptop_proxy/dist/
