@@ -3,25 +3,36 @@ package com.example.hotspot_bypass_vpn
 import android.Manifest
 import android.content.*
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.net.VpnService
+import android.net.wifi.p2p.WifiP2pGroup
+import android.net.wifi.p2p.WifiP2pInfo
+import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,31 +40,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import android.net.wifi.p2p.WifiP2pGroup
-import android.net.wifi.p2p.WifiP2pInfo
-import android.net.wifi.p2p.WifiP2pManager
-import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import android.os.PowerManager
 import kotlin.concurrent.thread
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
 
 // Dark Theme (Cyber)
 val DarkPurpleBg = Color(0xFF101719)
@@ -98,7 +96,6 @@ fun BypassVPNTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        // Add typography here if needed
         content = content
     )
 }
@@ -141,12 +138,13 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
         }
 
         // Load saved band preference
-        selectedBand.intValue = getSharedPreferences("bypass_vpn_prefs", Context.MODE_PRIVATE).getInt("selected_band", 1)
+        selectedBand.intValue = getSharedPreferences("bypass_vpn_prefs", Context.MODE_PRIVATE)
+            .getInt("selected_band", 1)
 
         checkPermissions()
 
         setContent {
-            val isDarkMode = isSystemInDarkTheme()  // Call directly, not in wrapper
+            val isDarkMode = isSystemInDarkTheme()
             val colorScheme = if (isDarkMode) DarkColorScheme else LightColorScheme
 
             MaterialTheme(colorScheme = colorScheme) {
@@ -219,79 +217,78 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
                 if (showSettings.value) {
                     SettingsScreen()
                 } else {
-                TabRow(
-                    selectedTabIndex = selectedTab.intValue,
-                    containerColor = MaterialTheme.colorScheme.background,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    divider = {},                  // Removes the thin gray line for a cleaner look
-                    indicator = { tabPositions ->
-                        if (selectedTab.intValue < tabPositions.size) {
-                            TabRowDefaults.SecondaryIndicator(
-                                modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab.intValue]),
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                    TabRow(
+                        selectedTabIndex = selectedTab.intValue,
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        divider = {},
+                        indicator = { tabPositions ->
+                            if (selectedTab.intValue < tabPositions.size) {
+                                TabRowDefaults.SecondaryIndicator(
+                                    modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab.intValue]),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
-                    }
-                ) {
-                    // Tab 1: Share (Host)
-                    Tab(
-                        selected = selectedTab.intValue == 0,
-                        onClick = { selectedTab.intValue = 0 },
-                        text = {
-                            Text(
-                                "Share (Host)",
-                                // Use Theme primary color instead of hardcoded CyberTeal
-                                color = if (selectedTab.intValue == 0) MaterialTheme.colorScheme.primary else Color.Gray,
-                                fontWeight = if (selectedTab.intValue == 0) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        icon = {
-                            Icon(
-                                Icons.Default.Share,
-                                contentDescription = null,
-                                tint = if (selectedTab.intValue == 0) MaterialTheme.colorScheme.primary else Color.Gray
-                            )
-                        }
-                    )
+                    ) {
+                        // Tab 1: Share (Host)
+                        Tab(
+                            selected = selectedTab.intValue == 0,
+                            onClick = { selectedTab.intValue = 0 },
+                            text = {
+                                Text(
+                                    "Share (Host)",
+                                    color = if (selectedTab.intValue == 0) MaterialTheme.colorScheme.primary else Color.Gray,
+                                    fontWeight = if (selectedTab.intValue == 0) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            icon = {
+                                Icon(
+                                    Icons.Default.Share,
+                                    contentDescription = null,
+                                    tint = if (selectedTab.intValue == 0) MaterialTheme.colorScheme.primary else Color.Gray
+                                )
+                            }
+                        )
 
-                    // Tab 2: Connect (Client)
-                    Tab(
-                        selected = selectedTab.intValue == 1,
-                        onClick = { selectedTab.intValue = 1 },
-                        text = {
-                            Text(
-                                "Connect (Client)",
-                                color = if (selectedTab.intValue == 1) MaterialTheme.colorScheme.primary else Color.Gray,
-                                fontWeight = if (selectedTab.intValue == 1) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        icon = {
-                            Icon(
-                                Icons.Default.VpnLock,
-                                contentDescription = null,
-                                tint = if (selectedTab.intValue == 1) MaterialTheme.colorScheme.primary else Color.Gray
-                            )
-                        }
-                    )
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                        .verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    if (selectedTab.intValue == 0) {
-                        HostModeView()
-                    } else {
-                        ClientModeView()
+                        // Tab 2: Connect (Client)
+                        Tab(
+                            selected = selectedTab.intValue == 1,
+                            onClick = { selectedTab.intValue = 1 },
+                            text = {
+                                Text(
+                                    "Connect (Client)",
+                                    color = if (selectedTab.intValue == 1) MaterialTheme.colorScheme.primary else Color.Gray,
+                                    fontWeight = if (selectedTab.intValue == 1) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            icon = {
+                                Icon(
+                                    Icons.Default.VpnLock,
+                                    contentDescription = null,
+                                    tint = if (selectedTab.intValue == 1) MaterialTheme.colorScheme.primary else Color.Gray
+                                )
+                            }
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp)
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (selectedTab.intValue == 0) {
+                            HostModeView()
+                        } else {
+                            ClientModeView()
+                        }
 
-                    DebugLogSection()
-                }
+                        Spacer(modifier = Modifier.height(24.dp))
+
+                        DebugLogSection()
+                    }
                 }
             }
         }
@@ -300,8 +297,12 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
     @Composable
     fun SettingsScreen() {
         val prefs = remember { getSharedPreferences("bypass_vpn_prefs", Context.MODE_PRIVATE) }
-        var ssid by remember { mutableStateOf(prefs.getString("wifi_ssid", "DIRECT-HotspotBypass") ?: "DIRECT-HotspotBypass") }
-        var password by remember { mutableStateOf(prefs.getString("wifi_password", "87654321") ?: "87654321") }
+        var ssid by remember {
+            mutableStateOf(prefs.getString("wifi_ssid", "DIRECT-HotspotBypass") ?: "DIRECT-HotspotBypass")
+        }
+        var password by remember {
+            mutableStateOf(prefs.getString("wifi_password", "87654321") ?: "87654321")
+        }
         var passwordVisible by remember { mutableStateOf(false) }
 
         Card(
@@ -317,7 +318,7 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
                 OutlinedTextField(
                     value = ssid,
                     onValueChange = { ssid = it },
-                    label = { Text("SSID") },
+                    label = { Text("SSID (DIRECT-...)") },
                     modifier = Modifier.fillMaxWidth(),
                     leadingIcon = { Icon(Icons.Default.Wifi, null) },
                     shape = RoundedCornerShape(12.dp),
@@ -329,7 +330,7 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Password") },
+                    label = { Text("Password (8-63 caracteres)") },
                     modifier = Modifier.fillMaxWidth(),
                     leadingIcon = { Icon(Icons.Default.Lock, null) },
                     trailingIcon = {
@@ -349,15 +350,39 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
 
                 Button(
                     onClick = {
+                        val cleanSsid = ssid.trim().let {
+                            if (it.startsWith("DIRECT-")) it else "DIRECT-$it"
+                        }
+                        if (cleanSsid.length !in 8..32) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "SSID inválido: debe tener entre 8 y 32 caracteres",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            return@Button
+                        }
+                        if (password.length !in 8..63) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "La contraseña debe tener entre 8 y 63 caracteres",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            return@Button
+                        }
+
+                        ssid = cleanSsid
                         prefs.edit()
-                            .putString("wifi_ssid", ssid)
+                            .putString("wifi_ssid", cleanSsid)
                             .putString("wifi_password", password)
                             .apply()
+
+                        logState.add("Datos guardados: $cleanSsid")
+
                         if (isHostRunning.value) {
                             handleStopHost()
                             Handler(Looper.getMainLooper()).postDelayed({
                                 handleStartHost()
-                            }, 2000)
+                            }, 3000)
                         }
                         showSettings.value = false
                     },
@@ -390,11 +415,13 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        SetupSteps(listOf(
-            "Turn on mobile data and Wi-Fi on this phone.",
-            "Start sharing, then copy the network and proxy details below.",
-            "On each client, join this Wi-Fi network and start its VPN."
-        ))
+        SetupSteps(
+            listOf(
+                "Turn on mobile data and Wi-Fi on this phone.",
+                "Start sharing, then copy the network and proxy details below.",
+                "On each client, join this Wi-Fi network and start its VPN."
+            )
+        )
         Spacer(modifier = Modifier.height(16.dp))
 
         if (isClientRunning.value) {
@@ -404,7 +431,6 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            // FIXED: Uses the theme surface color instead of hardcoded CardPurple
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
         ) {
@@ -416,31 +442,33 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
                     Text("Wi-Fi Band:", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
                     FilterChip(
                         selected = selectedBand.intValue == 1,
-                        onClick = { 
-                            selectedBand.intValue = 1 
-                            getSharedPreferences("bypass_vpn_prefs", Context.MODE_PRIVATE).edit().putInt("selected_band", 1).apply()
+                        onClick = {
+                            selectedBand.intValue = 1
+                            getSharedPreferences("bypass_vpn_prefs", Context.MODE_PRIVATE)
+                                .edit().putInt("selected_band", 1).apply()
                         },
                         label = { Text("2.4 GHz") },
                         enabled = !isHostRunning.value && !isClientRunning.value,
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.background, // Adapts to Light or Dark
-                            labelColor = MaterialTheme.colorScheme.onSurface      // Adapts to Black or White text
+                            selectedLabelColor = MaterialTheme.colorScheme.background,
+                            labelColor = MaterialTheme.colorScheme.onSurface
                         )
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     FilterChip(
                         selected = selectedBand.intValue == 2,
-                        onClick = { 
-                            selectedBand.intValue = 2 
-                            getSharedPreferences("bypass_vpn_prefs", Context.MODE_PRIVATE).edit().putInt("selected_band", 2).apply()
+                        onClick = {
+                            selectedBand.intValue = 2
+                            getSharedPreferences("bypass_vpn_prefs", Context.MODE_PRIVATE)
+                                .edit().putInt("selected_band", 2).apply()
                         },
                         label = { Text("5 GHz") },
                         enabled = !isHostRunning.value && !isClientRunning.value,
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.background, // Adapts to Light or Dark
-                            labelColor = MaterialTheme.colorScheme.onSurface      // Adapts to Black or White text
+                            selectedLabelColor = MaterialTheme.colorScheme.background,
+                            labelColor = MaterialTheme.colorScheme.onSurface
                         )
                     )
                 }
@@ -452,8 +480,8 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
                         onClick = { handleStartHost() },
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,    // Dynamic
-                            contentColor = MaterialTheme.colorScheme.background    // Dynamic
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.background
                         ),
                         shape = RoundedCornerShape(16.dp),
                         enabled = !isClientRunning.value
@@ -467,7 +495,7 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
                         onClick = { handleStopHost() },
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFB00020), // Standard Red
+                            containerColor = Color(0xFFB00020),
                             contentColor = Color.White
                         ),
                         shape = RoundedCornerShape(16.dp)
@@ -480,7 +508,7 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
             }
         }
 
-        // Host Info Card (Update for contrast)
+        // Host Info Card
         AnimatedVisibility(visible = hostInfoState.value != null) {
             hostInfoState.value?.let { info ->
                 Spacer(modifier = Modifier.height(16.dp))
@@ -522,11 +550,13 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        SetupSteps(listOf(
-            "Join the host phone's Wi-Fi network in Android settings.",
-            "Enter the proxy IP and port shown on the host.",
-            "Start the VPN and approve Android's connection prompt."
-        ))
+        SetupSteps(
+            listOf(
+                "Join the host phone's Wi-Fi network in Android settings.",
+                "Enter the proxy IP and port shown on the host.",
+                "Start the VPN and approve Android's connection prompt."
+            )
+        )
         Spacer(modifier = Modifier.height(16.dp))
 
         if (isHostRunning.value) {
@@ -536,7 +566,6 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            // FIXED: Uses the theme surface color
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
         ) {
@@ -683,7 +712,6 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
-                // Uses theme surface color
                 containerColor = if (isActive) activeColor.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
             ),
             border = BorderStroke(
@@ -713,7 +741,7 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
                         text = title,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface // Adapts to Black/White
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(if (isActive) activeColor.copy(alpha = alpha) else Color.Gray))
@@ -746,12 +774,12 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(200.dp)
-                        .background(logBgColor, RoundedCornerShape(12.dp)) // Adaptive background
+                        .background(logBgColor, RoundedCornerShape(12.dp))
                         .padding(12.dp)
                 ) {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         logState.asReversed().forEach { logLine ->
-                            Text(text = "➜ $logLine", fontSize = 11.sp, color = logTextColor) // Adaptive text
+                            Text(text = "➜ $logLine", fontSize = 11.sp, color = logTextColor)
                         }
                     }
                 }
@@ -770,7 +798,7 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurface // Dynamic color
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
             IconButton(
@@ -778,7 +806,7 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
                     clipboardManager.setText(AnnotatedString(value))
                 },
                 modifier = Modifier
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), CircleShape) // Subtle contrast
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), CircleShape)
                     .size(36.dp)
             ) {
                 Icon(
@@ -797,14 +825,24 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
                 requestIgnoreBatteryOptimizations()
                 return
             }
-            val intent = Intent(this, HostService::class.java).apply { putExtra("WIFI_BAND", selectedBand.intValue) }
+
+            val prefs = getSharedPreferences("bypass_vpn_prefs", Context.MODE_PRIVATE)
+            val savedSsid = prefs.getString("wifi_ssid", "DIRECT-HotspotBypass") ?: "DIRECT-HotspotBypass"
+            val savedPass = prefs.getString("wifi_password", "87654321") ?: "87654321"
+
+            val intent = Intent(this, HostService::class.java).apply {
+                putExtra("WIFI_BAND", selectedBand.intValue)
+                putExtra("SSID", savedSsid)
+                putExtra("PASSWORD", savedPass)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(intent)
             } else {
                 startService(intent)
             }
+            hostInfoState.value = null
             isHostRunning.value = true
-            logState.add("Starting Host Service...")
+            logState.add("Starting Host Service ($savedSsid)...")
             saveServiceState(hostRunning = true)
         }
     }
@@ -822,7 +860,9 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
         val address = clientIp.value.trim()
         val port = clientPort.value.toIntOrNull()
         val validAddress = address.split('.').let { octets ->
-            octets.size == 4 && octets.all { it.isNotEmpty() && it.length <= 3 && (it.toIntOrNull()?.let { number -> number in 0..255 } == true) }
+            octets.size == 4 && octets.all {
+                it.isNotEmpty() && it.length <= 3 && (it.toIntOrNull()?.let { number -> number in 0..255 } == true)
+            }
         }
         if (!validAddress || port == null || port !in 1..65535) {
             Toast.makeText(this, "Enter a valid host IP and port (1-65535).", Toast.LENGTH_LONG).show()
@@ -843,12 +883,12 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
     }
 
     private fun handleStopClient() {
-        val intent = Intent(this, MyVpnServiceTun2Socks::class.java).apply { action = MyVpnServiceTun2Socks.ACTION_STOP }
+        val intent = Intent(this, MyVpnServiceTun2Socks::class.java).apply {
+            action = MyVpnServiceTun2Socks.ACTION_STOP
+        }
         startService(intent)
         isClientRunning.value = false
         logState.add("VPN Client Stopped.")
-
-        // FIX: Use vpnRunning = false
         saveServiceState(vpnRunning = false)
     }
 
@@ -864,8 +904,6 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
         }
         isClientRunning.value = true
         logState.add("VPN Client Starting...")
-
-        // FIX: Use vpnRunning instead of hostRunning
         saveServiceState(vpnRunning = true)
     }
 
@@ -877,9 +915,13 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
 
     fun updateGroupInfo(group: WifiP2pGroup?) {
         if (group != null && group.isGroupOwner) {
+            val prefs = getSharedPreferences("bypass_vpn_prefs", Context.MODE_PRIVATE)
+            val fallbackSsid = prefs.getString("wifi_ssid", "DIRECT-HotspotBypass") ?: "DIRECT-HotspotBypass"
+            val fallbackPass = prefs.getString("wifi_password", "87654321") ?: "87654321"
+
             hostInfoState.value = HostInfo(
-                ssid = group.networkName ?: "Unknown",
-                pass = group.passphrase ?: "N/A",
+                ssid = group.networkName?.takeIf { it.isNotBlank() && it != "Unknown" } ?: fallbackSsid,
+                pass = group.passphrase?.takeIf { it.isNotBlank() && it != "N/A" } ?: fallbackPass,
                 ip = "192.168.49.1",
                 port = "8080"
             )
@@ -891,7 +933,11 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
     }
 
     private fun checkPermissions() {
-        val permissions = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.CHANGE_WIFI_STATE, Manifest.permission.ACCESS_WIFI_STATE)
+        val permissions = mutableListOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.CHANGE_WIFI_STATE,
+            Manifest.permission.ACCESS_WIFI_STATE
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             permissions.add(Manifest.permission.NEARBY_WIFI_DEVICES)
             permissions.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -949,8 +995,6 @@ class MainActivity : ComponentActivity(), WifiP2pManager.ConnectionInfoListener 
         receiver = WiFiDirectBroadcastReceiver(manager, channel, this)
         registerReceiver(receiver, intentFilter)
         ContextCompat.registerReceiver(this, logReceiver, IntentFilter("VPN_LOG"), ContextCompat.RECEIVER_NOT_EXPORTED)
-
-        // SYNC STATES ON RESUME
         syncServiceStates()
     }
 
