@@ -3,3 +3,5 @@ customtkinter>=5.2,<6
 darkdetect
 pytest>=8.0
 pytest-mock>=3.12
+pystray
+Pillow
